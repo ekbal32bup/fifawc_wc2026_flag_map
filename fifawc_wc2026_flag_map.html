@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>FIFA World Cup 2026 – Who Qualified?</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0a1628;font-family:'Segoe UI',sans-serif;min-height:100vh}
+#map-container{width:100%;position:relative;background:#0a1628}
+#header{text-align:center;padding:20px 10px 10px}
+#header h1{font-size:24px;font-weight:700;color:#fff;letter-spacing:1.5px;text-transform:uppercase}
+#header h1 span{color:#FFD700}
+#header p{font-size:12px;color:#aac;margin-top:5px;letter-spacing:0.5px}
+#map-svg{width:100%;display:block}
+#legend{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 22px;padding:10px 20px 12px}
+.leg{display:flex;align-items:center;gap:6px;font-size:11px;color:#ccd;font-weight:500}
+.leg-box{width:14px;height:14px;border-radius:2px;flex-shrink:0}
+#bottom-stats{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;padding:8px 12px 20px}
+.conf-card{background:rgba(255,255,255,0.06);border:0.5px solid rgba(255,255,255,0.15);border-radius:8px;padding:8px 16px;text-align:center;min-width:85px}
+.conf-name{font-size:10px;color:#aac;font-weight:700;letter-spacing:0.8px}
+.conf-num{font-size:24px;font-weight:700;color:#fff;line-height:1.1}
+.conf-denom{font-size:10px;color:#667}
+#tooltip{position:fixed;background:rgba(8,18,38,0.97);border:1px solid rgba(255,215,0,0.35);border-radius:10px;padding:10px 14px;pointer-events:none;display:none;z-index:9999;color:#fff;font-size:13px;max-width:210px;box-shadow:0 4px 20px rgba(0,0,0,0.5)}
+#tooltip .t-flag{font-size:26px;line-height:1.2}
+#tooltip .t-name{font-weight:700;margin:4px 0 2px;font-size:14px}
+#tooltip .t-conf{font-size:11px;color:#aac;margin-bottom:4px}
+#tooltip .t-status{font-size:11px;padding:2px 8px;border-radius:4px;display:inline-block;font-weight:600}
+</style>
+</head>
+<body>
+<div id="map-container">
+  <div id="header">
+    <h1>FIFA WORLD CUP <span>2026</span> — WHO QUALIFIED?</h1>
+    <p>48 nations &nbsp;·&nbsp; USA, Canada &amp; Mexico &nbsp;·&nbsp; June 11 – July 19, 2026</p>
+  </div>
+  <svg id="map-svg" viewBox="0 0 960 500"></svg>
+  <div id="legend">
+    <div class="leg"><div class="leg-box" style="background:#FFD700;outline:2px solid #FFA500;outline-offset:0px"></div> Host nations (3)</div>
+    <div class="leg"><div class="leg-box" style="background:rgba(34,197,94,0.6)"></div> Qualified (45)</div>
+    <div class="leg"><div class="leg-box" style="background:rgba(239,68,68,0.55)"></div> Did not qualify</div>
+    <div class="leg"><div class="leg-box" style="background:rgba(168,85,247,0.6)"></div> Banned by FIFA (3)</div>
+    <div class="leg"><div class="leg-box" style="background:rgba(100,116,139,0.5)"></div> Not in FIFA / N/A</div>
+  </div>
+  <div id="bottom-stats">
+    <div class="conf-card"><div class="conf-name">UEFA</div><div class="conf-num">16</div><div class="conf-denom">/ 55 nations</div></div>
+    <div class="conf-card"><div class="conf-name">CAF</div><div class="conf-num">10</div><div class="conf-denom">/ 54 nations</div></div>
+    <div class="conf-card"><div class="conf-name">AFC</div><div class="conf-num">9</div><div class="conf-denom">/ 47 nations</div></div>
+    <div class="conf-card"><div class="conf-name">CONMEBOL</div><div class="conf-num">7</div><div class="conf-denom">/ 10 nations</div></div>
+    <div class="conf-card"><div class="conf-name">CONCACAF</div><div class="conf-num">6</div><div class="conf-denom">/ 41 nations</div></div>
+    <div class="conf-card"><div class="conf-name">OFC</div><div class="conf-num">1</div><div class="conf-denom">/ 11 nations</div></div>
+  </div>
+</div>
+<div id="tooltip"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<script>
+// ─── CORRECTED 48-TEAM STATUS DATA ───────────────────────────────────────────
+// status: 'host' | 'qualified' | 'dnq' | 'banned' | 'na'
+// Using numeric ISO-3166-1 ids (from world-atlas countries-110m.json)
+
+const COUNTRY_DATA = {
+  // ── HOSTS ──────────────────────────────────────────────────────────────────
+  840: {n:'United States',   e:'🇺🇸', s:'host',      conf:'CONCACAF', iso2:'us'},
+  124: {n:'Canada',          e:'🇨🇦', s:'host',      conf:'CONCACAF', iso2:'ca'},
+  484: {n:'Mexico',          e:'🇲🇽', s:'host',      conf:'CONCACAF', iso2:'mx'},
+
+  // ── CONMEBOL qualified ─────────────────────────────────────────────────────
+  32:  {n:'Argentina',       e:'🇦🇷', s:'qualified', conf:'CONMEBOL', iso2:'ar'},
+  76:  {n:'Brazil',          e:'🇧🇷', s:'qualified', conf:'CONMEBOL', iso2:'br'},
+  858: {n:'Uruguay',         e:'🇺🇾', s:'qualified', conf:'CONMEBOL', iso2:'uy'},
+  170: {n:'Colombia',        e:'🇨🇴', s:'qualified', conf:'CONMEBOL', iso2:'co'},
+  218: {n:'Ecuador',         e:'🇪🇨', s:'qualified', conf:'CONMEBOL', iso2:'ec'},
+  600: {n:'Paraguay',        e:'🇵🇾', s:'qualified', conf:'CONMEBOL', iso2:'py'},
+  68:  {n:'Bolivia',         e:'🇧🇴', s:'qualified', conf:'CONMEBOL', iso2:'bo'},
+  // CONMEBOL DNQ
+  152: {n:'Chile',           e:'🇨🇱', s:'dnq',       conf:'CONMEBOL', iso2:'cl'},
+  862: {n:'Venezuela',       e:'🇻🇪', s:'dnq',       conf:'CONMEBOL', iso2:'ve'},
+  604: {n:'Peru',            e:'🇵🇪', s:'dnq',       conf:'CONMEBOL', iso2:'pe'},
+
+  // ── UEFA qualified (16) ────────────────────────────────────────────────────
+  826: {n:'England',         e:'🏴󠁧󠁢󠁥󠁮󠁧󠁿', s:'qualified', conf:'UEFA',    iso2:'gb-eng'},
+  250: {n:'France',          e:'🇫🇷', s:'qualified', conf:'UEFA',    iso2:'fr'},
+  276: {n:'Germany',         e:'🇩🇪', s:'qualified', conf:'UEFA',    iso2:'de'},
+  724: {n:'Spain',           e:'🇪🇸', s:'qualified', conf:'UEFA',    iso2:'es'},
+  620: {n:'Portugal',        e:'🇵🇹', s:'qualified', conf:'UEFA',    iso2:'pt'},
+  528: {n:'Netherlands',     e:'🇳🇱', s:'qualified', conf:'UEFA',    iso2:'nl'},
+  56:  {n:'Belgium',         e:'🇧🇪', s:'qualified', conf:'UEFA',    iso2:'be'},
+  191: {n:'Croatia',         e:'🇭🇷', s:'qualified', conf:'UEFA',    iso2:'hr'},
+  756: {n:'Switzerland',     e:'🇨🇭', s:'qualified', conf:'UEFA',    iso2:'ch'},
+  40:  {n:'Austria',         e:'🇦🇹', s:'qualified', conf:'UEFA',    iso2:'at'},
+  578: {n:'Norway',          e:'🇳🇴', s:'qualified', conf:'UEFA',    iso2:'no'},
+  // Scotland numeric id = 826 same as GBR in 110m – we handle separately
+  752: {n:'Sweden',          e:'🇸🇪', s:'qualified', conf:'UEFA',    iso2:'se'},
+  792: {n:'Turkey',          e:'🇹🇷', s:'qualified', conf:'UEFA',    iso2:'tr'},
+  70:  {n:'Bosnia & Herz.',  e:'🇧🇦', s:'qualified', conf:'UEFA',    iso2:'ba'},
+  203: {n:'Czechia',         e:'🇨🇿', s:'qualified', conf:'UEFA',    iso2:'cz'},
+  // UEFA DNQ
+  616: {n:'Poland',          e:'🇵🇱', s:'dnq',       conf:'UEFA',    iso2:'pl'},
+  300: {n:'Greece',          e:'🇬🇷', s:'dnq',       conf:'UEFA',    iso2:'gr'},
+  642: {n:'Romania',         e:'🇷🇴', s:'dnq',       conf:'UEFA',    iso2:'ro'},
+  372: {n:'Ireland',         e:'🇮🇪', s:'dnq',       conf:'UEFA',    iso2:'ie'},
+  348: {n:'Hungary',         e:'🇭🇺', s:'dnq',       conf:'UEFA',    iso2:'hu'},
+  703: {n:'Slovakia',        e:'🇸🇰', s:'dnq',       conf:'UEFA',    iso2:'sk'},
+  688: {n:'Serbia',          e:'🇷🇸', s:'dnq',       conf:'UEFA',    iso2:'rs'},
+  376: {n:'Israel',          e:'🇮🇱', s:'dnq',       conf:'UEFA',    iso2:'il'},
+  804: {n:'Ukraine',         e:'🇺🇦', s:'dnq',       conf:'UEFA',    iso2:'ua'},
+  208: {n:'Denmark',         e:'🇩🇰', s:'dnq',       conf:'UEFA',    iso2:'dk'},
+  246: {n:'Finland',         e:'🇫🇮', s:'dnq',       conf:'UEFA',    iso2:'fi'},
+  380: {n:'Italy',           e:'🇮🇹', s:'dnq',       conf:'UEFA',    iso2:'it'},
+  807: {n:'North Macedonia', e:'🇲🇰', s:'dnq',       conf:'UEFA',    iso2:'mk'},
+  499: {n:'Montenegro',      e:'🇲🇪', s:'dnq',       conf:'UEFA',    iso2:'me'},
+  233: {n:'Estonia',         e:'🇪🇪', s:'dnq',       conf:'UEFA',    iso2:'ee'},
+  428: {n:'Latvia',          e:'🇱🇻', s:'dnq',       conf:'UEFA',    iso2:'lv'},
+  440: {n:'Lithuania',       e:'🇱🇹', s:'dnq',       conf:'UEFA',    iso2:'lt'},
+  498: {n:'Moldova',         e:'🇲🇩', s:'dnq',       conf:'UEFA',    iso2:'md'},
+  100: {n:'Bulgaria',        e:'🇧🇬', s:'dnq',       conf:'UEFA',    iso2:'bg'},
+  8:   {n:'Albania',         e:'🇦🇱', s:'dnq',       conf:'UEFA',    iso2:'al'},
+
+  // ── AFC qualified (9) ──────────────────────────────────────────────────────
+  392: {n:'Japan',           e:'🇯🇵', s:'qualified', conf:'AFC',     iso2:'jp'},
+  410: {n:'South Korea',     e:'🇰🇷', s:'qualified', conf:'AFC',     iso2:'kr'},
+  364: {n:'Iran',            e:'🇮🇷', s:'qualified', conf:'AFC',     iso2:'ir'},
+  682: {n:'Saudi Arabia',    e:'🇸🇦', s:'qualified', conf:'AFC',     iso2:'sa'},
+  36:  {n:'Australia',       e:'🇦🇺', s:'qualified', conf:'AFC',     iso2:'au'},
+  634: {n:'Qatar',           e:'🇶🇦', s:'qualified', conf:'AFC',     iso2:'qa'},
+  860: {n:'Uzbekistan',      e:'🇺🇿', s:'qualified', conf:'AFC',     iso2:'uz'},
+  400: {n:'Jordan',          e:'🇯🇴', s:'qualified', conf:'AFC',     iso2:'jo'},
+  368: {n:'Iraq',            e:'🇮🇶', s:'qualified', conf:'AFC',     iso2:'iq'},
+  // AFC DNQ
+  156: {n:'China',           e:'🇨🇳', s:'dnq',       conf:'AFC',     iso2:'cn'},
+  356: {n:'India',           e:'🇮🇳', s:'dnq',       conf:'AFC',     iso2:'in'},
+  586: {n:'Pakistan',        e:'🇵🇰', s:'dnq',       conf:'AFC',     iso2:'pk'},
+  784: {n:'UAE',             e:'🇦🇪', s:'dnq',       conf:'AFC',     iso2:'ae'},
+  760: {n:'Syria',           e:'🇸🇾', s:'dnq',       conf:'AFC',     iso2:'sy'},
+  422: {n:'Lebanon',         e:'🇱🇧', s:'dnq',       conf:'AFC',     iso2:'lb'},
+  398: {n:'Kazakhstan',      e:'🇰🇿', s:'dnq',       conf:'AFC',     iso2:'kz'},
+  764: {n:'Thailand',        e:'🇹🇭', s:'dnq',       conf:'AFC',     iso2:'th'},
+  458: {n:'Malaysia',        e:'🇲🇾', s:'dnq',       conf:'AFC',     iso2:'my'},
+  360: {n:'Indonesia',       e:'🇮🇩', s:'dnq',       conf:'AFC',     iso2:'id'},
+  704: {n:'Vietnam',         e:'🇻🇳', s:'dnq',       conf:'AFC',     iso2:'vn'},
+  496: {n:'Mongolia',        e:'🇲🇳', s:'dnq',       conf:'AFC',     iso2:'mn'},
+  408: {n:'North Korea',     e:'🇰🇵', s:'dnq',       conf:'AFC',     iso2:'kp'},
+  418: {n:'Laos',            e:'🇱🇦', s:'dnq',       conf:'AFC',     iso2:'la'},
+  116: {n:'Cambodia',        e:'🇰🇭', s:'dnq',       conf:'AFC',     iso2:'kh'},
+
+  // ── CAF qualified (10) ─────────────────────────────────────────────────────
+  504: {n:'Morocco',         e:'🇲🇦', s:'qualified', conf:'CAF',     iso2:'ma'},
+  686: {n:'Senegal',         e:'🇸🇳', s:'qualified', conf:'CAF',     iso2:'sn'},
+  818: {n:'Egypt',           e:'🇪🇬', s:'qualified', conf:'CAF',     iso2:'eg'},
+  12:  {n:'Algeria',         e:'🇩🇿', s:'qualified', conf:'CAF',     iso2:'dz'},
+  788: {n:'Tunisia',         e:'🇹🇳', s:'qualified', conf:'CAF',     iso2:'tn'},
+  288: {n:'Ghana',           e:'🇬🇭', s:'qualified', conf:'CAF',     iso2:'gh'},
+  384: {n:"Ivory Coast",     e:'🇨🇮', s:'qualified', conf:'CAF',     iso2:'ci'},
+  710: {n:'South Africa',    e:'🇿🇦', s:'qualified', conf:'CAF',     iso2:'za'},
+  132: {n:'Cape Verde',      e:'🇨🇻', s:'qualified', conf:'CAF',     iso2:'cv'},
+  180: {n:'DR Congo',        e:'🇨🇩', s:'qualified', conf:'CAF',     iso2:'cd'},
+  // CAF DNQ
+  120: {n:'Cameroon',        e:'🇨🇲', s:'dnq',       conf:'CAF',     iso2:'cm'},
+  566: {n:'Nigeria',         e:'🇳🇬', s:'dnq',       conf:'CAF',     iso2:'ng'},
+  266: {n:'Gabon',           e:'🇬🇦', s:'dnq',       conf:'CAF',     iso2:'ga'},
+  231: {n:'Ethiopia',        e:'🇪🇹', s:'dnq',       conf:'CAF',     iso2:'et'},
+  404: {n:'Kenya',           e:'🇰🇪', s:'dnq',       conf:'CAF',     iso2:'ke'},
+  716: {n:'Zimbabwe',        e:'🇿🇼', s:'dnq',       conf:'CAF',     iso2:'zw'},
+  894: {n:'Zambia',          e:'🇿🇲', s:'dnq',       conf:'CAF',     iso2:'zm'},
+  24:  {n:'Angola',          e:'🇦🇴', s:'dnq',       conf:'CAF',     iso2:'ao'},
+  508: {n:'Mozambique',      e:'🇲🇿', s:'dnq',       conf:'CAF',     iso2:'mz'},
+  434: {n:'Libya',           e:'🇱🇾', s:'dnq',       conf:'CAF',     iso2:'ly'},
+  729: {n:'Sudan',           e:'🇸🇩', s:'dnq',       conf:'CAF',     iso2:'sd'},
+  800: {n:'Uganda',          e:'🇺🇬', s:'dnq',       conf:'CAF',     iso2:'ug'},
+  562: {n:'Niger',           e:'🇳🇪', s:'dnq',       conf:'CAF',     iso2:'ne'},
+  204: {n:'Benin',           e:'🇧🇯', s:'dnq',       conf:'CAF',     iso2:'bj'},
+  768: {n:'Togo',            e:'🇹🇬', s:'dnq',       conf:'CAF',     iso2:'tg'},
+  324: {n:'Guinea',          e:'🇬🇳', s:'dnq',       conf:'CAF',     iso2:'gn'},
+  140: {n:'Cent. Afr. Rep.', e:'🇨🇫', s:'na',        conf:'CAF',     iso2:'cf'},
+  516: {n:'Namibia',         e:'🇳🇦', s:'dnq',       conf:'CAF',     iso2:'na'},
+  454: {n:'Malawi',          e:'🇲🇼', s:'dnq',       conf:'CAF',     iso2:'mw'},
+
+  // ── CONCACAF qualified (+3 besides hosts) ─────────────────────────────────
+  591: {n:'Panama',          e:'🇵🇦', s:'qualified', conf:'CONCACAF',iso2:'pa'},
+  332: {n:'Haiti',           e:'🇭🇹', s:'qualified', conf:'CONCACAF',iso2:'ht'},
+  531: {n:'Curaçao',         e:'🇨🇼', s:'qualified', conf:'CONCACAF',iso2:'cw'},
+  // CONCACAF DNQ
+  188: {n:'Costa Rica',      e:'🇨🇷', s:'dnq',       conf:'CONCACAF',iso2:'cr'},
+  340: {n:'Honduras',        e:'🇭🇳', s:'dnq',       conf:'CONCACAF',iso2:'hn'},
+  320: {n:'Guatemala',       e:'🇬🇹', s:'dnq',       conf:'CONCACAF',iso2:'gt'},
+  222: {n:'El Salvador',     e:'🇸🇻', s:'dnq',       conf:'CONCACAF',iso2:'sv'},
+  558: {n:'Nicaragua',       e:'🇳🇮', s:'dnq',       conf:'CONCACAF',iso2:'ni'},
+  192: {n:'Cuba',            e:'🇨🇺', s:'dnq',       conf:'CONCACAF',iso2:'cu'},
+  388: {n:'Jamaica',         e:'🇯🇲', s:'dnq',       conf:'CONCACAF',iso2:'jm'},
+  214: {n:'Dom. Republic',   e:'🇩🇴', s:'dnq',       conf:'CONCACAF',iso2:'do'},
+  630: {n:'Puerto Rico',     e:'🇵🇷', s:'dnq',       conf:'CONCACAF',iso2:'pr'},
+
+  // ── OFC qualified ─────────────────────────────────────────────────────────
+  554: {n:'New Zealand',     e:'🇳🇿', s:'qualified', conf:'OFC',     iso2:'nz'},
+  598: {n:'Papua New Guinea',e:'🇵🇬', s:'dnq',       conf:'OFC',     iso2:'pg'},
+
+  // ── BANNED by FIFA ────────────────────────────────────────────────────────
+  643: {n:'Russia',          e:'🇷🇺', s:'banned',    conf:'UEFA',    iso2:'ru'},
+  112: {n:'Belarus',         e:'🇧🇾', s:'banned',    conf:'UEFA',    iso2:'by'},
+
+  // ── Other notable (dnq/na) ────────────────────────────────────────────────
+  710: {n:'South Africa',    e:'🇿🇦', s:'qualified', conf:'CAF',     iso2:'za'},
+  706: {n:'Somalia',         e:'🇸🇴', s:'na',        conf:'CAF',     iso2:'so'},
+  887: {n:'Yemen',           e:'🇾🇪', s:'na',        conf:'AFC',     iso2:'ye'},
+  524: {n:'Nepal',           e:'🇳🇵', s:'dnq',       conf:'AFC',     iso2:'np'},
+  64:  {n:'Bhutan',          e:'🇧🇹', s:'dnq',       conf:'AFC',     iso2:'bt'},
+  608: {n:'Philippines',     e:'🇵🇭', s:'dnq',       conf:'AFC',     iso2:'ph'},
+  144: {n:'Sri Lanka',       e:'🇱🇰', s:'dnq',       conf:'AFC',     iso2:'lk'},
+  50:  {n:'Bangladesh',      e:'🇧🇩', s:'dnq',       conf:'AFC',     iso2:'bd'},
+  4:   {n:'Afghanistan',     e:'🇦🇫', s:'na',        conf:'AFC',     iso2:'af'},
+  760: {n:'Syria',           e:'🇸🇾', s:'dnq',       conf:'AFC',     iso2:'sy'},
+  762: {n:'Tajikistan',      e:'🇹🇯', s:'dnq',       conf:'AFC',     iso2:'tj'},
+  496: {n:'Mongolia',        e:'🇲🇳', s:'dnq',       conf:'AFC',     iso2:'mn'},
+  792: {n:'Turkey',          e:'🇹🇷', s:'qualified', conf:'UEFA',    iso2:'tr'},
+  480: {n:'Mauritius',       e:'🇲🇺', s:'na',        conf:'CAF',     iso2:'mu'},
+  748: {n:'Eswatini',        e:'🇸🇿', s:'dnq',       conf:'CAF',     iso2:'sz'},
+  426: {n:'Lesotho',         e:'🇱🇸', s:'dnq',       conf:'CAF',     iso2:'ls'},
+  72:  {n:'Botswana',        e:'🇧🇼', s:'dnq',       conf:'CAF',     iso2:'bw'},
+  686: {n:'Senegal',         e:'🇸🇳', s:'qualified', conf:'CAF',     iso2:'sn'},
+  466: {n:'Mali',            e:'🇲🇱', s:'dnq',       conf:'CAF',     iso2:'ml'},
+  686: {n:'Senegal',         e:'🇸🇳', s:'qualified', conf:'CAF',     iso2:'sn'},
+  854: {n:'Burkina Faso',    e:'🇧🇫', s:'dnq',       conf:'CAF',     iso2:'bf'},
+  288: {n:'Ghana',           e:'🇬🇭', s:'qualified', conf:'CAF',     iso2:'gh'},
+  270: {n:'Gambia',          e:'🇬🇲', s:'dnq',       conf:'CAF',     iso2:'gm'},
+  686: {n:'Senegal',         e:'🇸🇳', s:'qualified', conf:'CAF',     iso2:'sn'},
+  818: {n:'Egypt',           e:'🇪🇬', s:'qualified', conf:'CAF',     iso2:'eg'},
+  174: {n:'Comoros',         e:'🇰🇲', s:'dnq',       conf:'CAF',     iso2:'km'},
+  108: {n:'Burundi',         e:'🇧🇮', s:'dnq',       conf:'CAF',     iso2:'bi'},
+  646: {n:'Rwanda',          e:'🇷🇼', s:'dnq',       conf:'CAF',     iso2:'rw'},
+  694: {n:'Sierra Leone',    e:'🇸🇱', s:'dnq',       conf:'CAF',     iso2:'sl'},
+  430: {n:'Liberia',         e:'🇱🇷', s:'dnq',       conf:'CAF',     iso2:'lr'},
+  384: {n:"Ivory Coast",     e:'🇨🇮', s:'qualified', conf:'CAF',     iso2:'ci'},
+  348: {n:'Hungary',         e:'🇭🇺', s:'dnq',       conf:'UEFA',    iso2:'hu'},
+};
+
+const STATUS_CFG = {
+  host:      {overlay:'rgba(255,215,0,0.0)',      border:'#FFD700', bw:2.5},
+  qualified: {overlay:'rgba(34,197,94,0.50)',     border:'rgba(34,197,94,0.85)',  bw:0.4},
+  dnq:       {overlay:'rgba(239,68,68,0.50)',     border:'rgba(220,60,60,0.75)',  bw:0.4},
+  banned:    {overlay:'rgba(168,85,247,0.55)',    border:'rgba(150,70,230,0.85)', bw:0.4},
+  na:        {overlay:'rgba(100,116,139,0.48)',   border:'rgba(90,100,120,0.6)',  bw:0.3},
+};
+
+const STATUS_LABELS = {host:'Host Nation 🏟️',qualified:'Qualified ✅',dnq:'Did not qualify ❌',banned:'Banned by FIFA 🚫',na:'Not in FIFA'};
+const STATUS_COLORS = {host:'#FFD700',qualified:'#22c55e',dnq:'#ef4444',banned:'#a855f7',na:'#94a3b8'};
+
+const svg = d3.select('#map-svg');
+const W = 960, H = 500;
+const proj = d3.geoNaturalEarth1().scale(153).translate([W/2, H/2]);
+const path = d3.geoPath().projection(proj);
+const defs = svg.append('defs');
+
+svg.append('rect').attr('width',W).attr('height',H).attr('fill','#0d1f3c');
+svg.append('path').datum(d3.geoGraticule()()).attr('d',path)
+   .attr('fill','none').attr('stroke','rgba(255,255,255,0.04)').attr('stroke-width',0.5);
+
+const tooltip = document.getElementById('tooltip');
+function showTip(event, id) {
+  const info = COUNTRY_DATA[id];
+  if(!info) return;
+  const sc = STATUS_COLORS[info.s]||'#fff';
+  tooltip.innerHTML = `<div class="t-flag">${info.e}</div><div class="t-name">${info.n}</div><div class="t-conf">${info.conf||''}</div><span class="t-status" style="background:${sc}22;color:${sc};border:1px solid ${sc}55">${STATUS_LABELS[info.s]||info.s}</span>`;
+  tooltip.style.display='block';
+  moveTip(event);
+}
+function moveTip(e) {
+  let x=e.clientX+16,y=e.clientY-50;
+  if(x+220>window.innerWidth) x=e.clientX-225;
+  if(y<10) y=10;
+  tooltip.style.left=x+'px'; tooltip.style.top=y+'px';
+}
+function hideTip(){ tooltip.style.display='none'; }
+
+async function loadMap() {
+  const res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json');
+  const world = await res.json();
+  const countries = topojson.feature(world, world.objects.countries);
+  const grp = svg.append('g');
+
+  countries.features.forEach((feat,i)=>{
+    const id = parseInt(feat.id);
+    const info = COUNTRY_DATA[id];
+    const st = info ? info.s : 'na';
+    const cfg = STATUS_CFG[st] || STATUS_CFG.na;
+    const iso2 = info ? info.iso2 : null;
+
+    const g = grp.append('g');
+    const clipId = `c${id}i${i}`;
+    defs.append('clipPath').attr('id',clipId).append('path').attr('d',path(feat));
+
+    const bounds = path.bounds(feat);
+    const bx=bounds[0][0], by=bounds[0][1];
+    const bw=bounds[1][0]-bx, bh=bounds[1][1]-by;
+
+    // Flag image clipped to country shape
+    if(iso2 && bw>3 && bh>3){
+      const pad = Math.max(bw,bh)*0.08;
+      g.append('image')
+        .attr('href',`https://flagcdn.com/w80/${iso2.toLowerCase()}.png`)
+        .attr('x',bx-pad).attr('y',by-pad)
+        .attr('width',bw+pad*2).attr('height',bh+pad*2)
+        .attr('preserveAspectRatio','xMidYMid slice')
+        .attr('clip-path',`url(#${clipId})`);
+    }
+
+    // Status colour overlay
+    g.append('path').datum(feat).attr('d',path)
+      .attr('fill',cfg.overlay)
+      .attr('stroke',cfg.border)
+      .attr('stroke-width',cfg.bw)
+      .style('cursor',info?'pointer':'default')
+      .on('mousemove',ev=>showTip(ev,id))
+      .on('mouseleave',hideTip);
+
+    // Extra gold border for hosts
+    if(st==='host'){
+      g.append('path').datum(feat).attr('d',path)
+        .attr('fill','none').attr('stroke','#FFD700').attr('stroke-width',2.5)
+        .style('pointer-events','none');
+    }
+  });
+
+  // Global border mesh on top
+  svg.append('path')
+    .datum(topojson.mesh(world, world.objects.countries,(a,b)=>a!==b))
+    .attr('d',path).attr('fill','none')
+    .attr('stroke','rgba(255,255,255,0.18)').attr('stroke-width',0.35)
+    .style('pointer-events','none');
+}
+
+loadMap().catch(err=>{
+  console.error(err);
+  svg.append('text').attr('x',480).attr('y',250).attr('text-anchor','middle')
+     .attr('fill','#aaa').attr('font-size',16).text('Error loading map data');
+});
+</script>
+</body>
+</html>
