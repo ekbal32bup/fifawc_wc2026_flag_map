@@ -1,0 +1,1 @@
+# fifawc_wc2026_flag_map
